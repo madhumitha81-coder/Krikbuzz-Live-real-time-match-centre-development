@@ -1,8 +1,8 @@
 "use strict";
 
-const { db } = require("./db");
-const { broadcastBall, getIO } = require("./ws/hub");
-const { generateCommentary } = require("./llm/client");
+const { db } = require("../db");
+const { broadcastBall, getIO } = require("../ws/hub");
+const { generateCommentary } = require("../llm/client");
 
 const DEMO_MATCH_ID = process.env.DEMO_MATCH_ID || "demo";
 const BALL_INTERVAL_MS = parseInt(process.env.BALL_INTERVAL_MS || "3000", 10);

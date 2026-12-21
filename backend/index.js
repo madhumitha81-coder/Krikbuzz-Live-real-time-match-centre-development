@@ -15,7 +15,7 @@ const {
   broadcastPrediction,
   broadcastLeaderboard,
 } = require("./ws/hub");
-const { start: startSimulator, stop: stopSimulator, DEMO_MATCH_ID } = require("./simulator");
+const { start: startSimulator, stop: stopSimulator, DEMO_MATCH_ID } = require("./simulator/simulator");
 
 const authRoutes = require("./routes/auth");
 const matchesRoutes = require("./routes/matches");
@@ -47,7 +47,7 @@ app.use("/api/ask", askRoutes);
 app.use("/api/leaderboard", leaderboardRoutes);
 
 // Serve static client
-const clientDir = path.join(__dirname, "..", "client");
+const clientDir = path.join(__dirname, "..", "frontend");
 app.use(express.static(clientDir));
 
 app.get("*", (req, res) => {
