@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Krikbuzz Live</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="auth-screen" class="screen active">
+    <div class="card">
+      <h1>K<span style="color:#e11d48;">rik</span>buzz <span style="color:#f59e0b;">Live</span></h1>
+      <p class="sub">Join the match centre</p>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Log in</button>
+        <button class="tab" data-tab="register">Sign up</button>
+      </div>
+      <form id="auth-form" novalidate>
+        <div id="login-fields">
+          <input type="text" id="login-username" placeholder="Username" autocomplete="username" required>
+          <input type="password" id="login-password" placeholder="Password" autocomplete="current-password" required>
+        </div>
+        <div id="register-fields" style="display:none">
+          <input type="text" id="reg-username" placeholder="Choose username" autocomplete="username" required>
+          <input type="password" id="reg-password" placeholder="Choose password" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary" id="auth-btn">Continue</button>
+        <p id="auth-msg" class="msg"></p>
+      </form>
+      <p class="test">Test accounts: <code>fan1 / pass123</code>, <code>fan2 / pass123</code> (register if missing)</p>
+    </div>
+  </div>
+
+  <div id="app" class="screen" style="display:none">
+    <header class="app-header">
+      <div class="header-left">
+        <span class="chip" id="status-chip">LIVE</span>
+        <div class="match-title" id="match-title">India vs Australia</div>
+      </div>
+      <div class="header-right" id="header-user">fan</div>
+    </header>
+
+    <div class="scoreboard" id="scoreboard">
+      <div class="big-score" id="big-score">-- / --</div>
+      <div class="score-sub" id="score-sub">-- ov</div>
+      <div class="innings" id="innings">Innings 1</div>
+      <div class="batter-row">
+        <div class="batter"><div class="name" id="batsman">--</div><div class="runs" id="batsman-runs">0</div><div class="balls" id="batsman-balls">0b</div></div>
+        <div class="vs">v</div>
+        <div class="batter"><div class="name" id="nonstriker">--</div><div class="runs" id="nonstriker-runs">0</div><div class="balls" id="nonstriker-balls">0b</div></div>
+      </div>
+      <div class="bowler-row"><div class="label">Bowler</div><div class="name" id="bowler">--</div></div>
+      <div class="target" id="target" style="display:none"></div>
+      <div class="last-ball" id="last-ball">Waiting for first ball...</div>
+    </div>
+
+    <nav class="tabbar">
+      <button class="tbtn active" data-section="scoreboard">Score</button>
+      <button class="tbtn" data-section="feed">Feed</button>
+      <button class="tbtn" data-section="predictions">Predict</button>
+      <button class="tbtn" data-section="chat">Chat</button>
+      <button class="tbtn" data-section="ask">Ask</button>
+      <button class="tbtn" data-section="leaderboard">Leaderboard</button>
+    </nav>
+
+    <main class="panels">
+      <section id="panel-scoreboard" class="panel active"></section>
+
+      <section id="panel-feed" class="panel">
+        <div class="panel-head"><h2>Ball-by-ball</h2><button class="small" id="refresh-feed">Refresh</button></div>
+        <div class="feed-list" id="feed-list"></div>
+      </section>
+
+      <section id="panel-predictions" class="panel">
+        <div class="panel-head"><h2>Predictions</h2></div>
+        <form id="pred-form" class="pred-form">
+          <select id="pred-type"><option value="winner">Match Winner</option><option value="top_scorer">Top Scorer</option><option value="total_runs">Team Total Runs</option></select>
+          <input type="text" id="pred-value" placeholder="Your prediction" required>
+          <button type="submit" class="btn btn-primary small">Save</button>
+        </form>
+        <div class="panel-head" style="margin-top:12px"><h2>My predictions</h2></div>
+        <div id="my-preds"></div>
+      </section>
+
+      <section id="panel-chat" class="panel chat-panel">
+        <div class="messages" id="chat-messages"></div>
+        <div class="chat-input">
+          <input type="text" id="chat-text" placeholder="Say something..." autocomplete="off">
+          <button id="chat-send">Send</button>
+        </div>
+      </section>
+
+      <section id="panel-ask" class="panel">
+        <div class="panel-head"><h2>Ask the match</h2></div>
+        <form id="ask-form" class="ask-form">
+          <input type="text" id="ask-q" placeholder="e.g. What's the current score? Who's batting?" required>
+          <button type="submit" class="btn btn-primary small">Ask</button>
+        </form>
+        <div id="ask-answer" class="answer"></div>
+      </section>
+
+      <section id="panel-leaderboard" class="panel">
+        <div class="panel-head"><h2>Leaderboard</h2></div>
+        <ol id="leaderboard-list"></ol>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
