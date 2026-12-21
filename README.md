@@ -49,3 +49,23 @@ A ball simulator drives match `demo` continuously (≥1 ball / 3s, loops forever
 
 ## Deploy
 See `.kilo/` or deploy to Render/Railway: `npm start`, PORT from env, SQLite file persists on disk.
+
+### Render (one-click)
+1. Push this repo to GitHub (public).
+2. Go to Render → "New Web Service" → connect the repo.
+3. Render auto-detects `render.yaml` (Node, `npm install` / `npm start`).
+4. Add env var `OPENROUTER_API_KEY` (optional; app works with mock LLM without it).
+5. The live link stays up — the simulator keeps match `demo` live forever.
+
+### Submit (before Sun 27 Dec)
+1. Create a public GitHub repo (created after 21 Dec).
+   ```bash
+   git remote add origin https://github.com/<your-user>/<your-repo>.git
+   git branch -M main
+   git push -u origin main
+   ```
+2. Deploy to Render and verify the live link works in an incognito window.
+3. Submit: GitHub repo link + live link + 3-line summary.
+4. Repo must have `README.md` (setup, `.env.example`, test logins, feature status, AI usage log) and `ARCHITECTURE.md` (diagram, data model, trade-offs).
+5. No secrets in the repo or history (`.env` is gitignored; `JWT_SECRET` is generated on Render).
+
