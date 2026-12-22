@@ -59,7 +59,7 @@ async function main() {
   initSocket(server);
 
   server.listen(PORT, () => {
-    console.log(`Krikbuzz Live API+WS listening on :${PORT}`);
+    console.log(`Krikbuzz Live API+WS listening on http://localhost:${PORT}`);
     startSimulator();
   });
 

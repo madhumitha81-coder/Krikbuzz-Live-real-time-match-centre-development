@@ -57,11 +57,11 @@ function initSocket(server) {
       }
     });
 
-    socket.on("send_chat", ({ match_id, message }, cb) => {
+    socket.on("send_chat", async ({ match_id, message }, cb) => {
       if (!match_id || !message || !message.trim()) {
         return cb && cb({ error: "match_id and message required" });
       }
-      const { allowed, reason } = moderateMessage(message);
+      const { allowed, reason } = await moderateMessage(message);
       const userRow = db
         .prepare("SELECT username FROM users WHERE id = ?")
         .get(user.userId);

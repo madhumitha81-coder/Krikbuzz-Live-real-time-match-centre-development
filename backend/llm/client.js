@@ -58,12 +58,17 @@ function fallbackCommentary(ctx) {
 
 function fallbackQA(question, ctx) {
   const q = (question || "").toLowerCase();
-  const scoreLine = `${ctx.teamA} ${ctx.scoreA}/${ctx.wicketsA} in ${ctx.oversA} overs`;
+  const isSecond = ctx.innings === 2;
+  const battingTeam = isSecond ? ctx.teamB : ctx.teamA;
+  const score = isSecond ? ctx.scoreB : ctx.scoreA;
+  const wickets = isSecond ? ctx.wicketsB : ctx.wicketsA;
+  const overs = isSecond ? ctx.oversB : ctx.oversA;
+  const scoreLine = `${battingTeam} ${score}/${wickets} in ${overs} overs`;
   if (q.includes("score") || q.includes("running")) {
-    return `It's ${scoreLine}. ${ctx.striker} is on ${ctx.strikerRuns} off ${ctx.strikerBalls} balls.`;
+    return `It's ${scoreLine}. ${ctx.striker} is at the crease with ${ctx.nonStriker}.`;
   }
   if (q.includes("wicket") || q.includes("out")) {
-    return `${ctx.wicketsA} wicket(s) have fallen so far.`;
+    return `${wickets} wicket(s) have fallen in this innings so far.`;
   }
   if (q.includes("batsman") || q.includes("batter")) {
     return `${ctx.striker} is at the crease with ${ctx.nonStriker} at the other end.`;

@@ -1,7 +1,7 @@
 "use strict";
 
 const { db } = require("../db");
-const { broadcastBall, getIO } = require("../ws/hub");
+const { broadcastBall, broadcastLeaderboard, getIO } = require("../ws/hub");
 const { generateCommentary } = require("../llm/client");
 
 const DEMO_MATCH_ID = process.env.DEMO_MATCH_ID || "demo";
@@ -13,6 +13,13 @@ const TEAM_B = "Australia";
 const INDIA_BATSMEN = [
   "V. Kohli", "R. Sharma", "S. Gill", "S. Iyer", "H. Pandya",
   "R. Jadeja", "D. Karthik", "A. Patel", "K. Jadhav", "B. Kumar", "M. Siraj",
+];
+const INDIA_BOWLERS = [
+  "J. Bumrah", "M. Siraj", "B. Kumar", "R. Jadeja", "A. Patel",
+];
+const AUS_BATSMEN = [
+  "D. Warner", "T. Head", "M. Marsh", "S. Smith", "G. Maxwell",
+  "M. Stoinis", "A. Carey", "P. Cummins", "M. Starc", "A. Zampa", "J. Hazlewood",
 ];
 const AUS_BOWLERS = [
   "J. Hazlewood", "M. Starc", "A. Zampa", "N. Lyon", "C. Green",
@@ -47,17 +54,17 @@ function oversOf(oversVal) {
 }
 function totalBalls(oversVal) {
   const { overs, ball } = oversOf(oversVal);
-  return overs * 6 + Math.max(0, ball - 1);
+  return overs * 6 + ball;
 }
-function nextOversVal(oversVal, extraBalls = 0) {
+function nextOversVal(oversVal, isLegal = true) {
   const { overs, ball } = oversOf(oversVal);
-  let b = ball + 1 + extraBalls;
+  if (!isLegal) return oversVal;
+  let b = ball + 1;
   let o = overs;
-  while (b > 6) {
-    b -= 6;
+  if (b >= 6) {
+    b = 0;
     o += 1;
   }
-  if (b === 0) b = 6;
   return parseFloat(`${o}.${b}`);
 }
 function oversDisplay(oversVal) {
@@ -97,17 +104,52 @@ function insertBall(ball) {
 
 function rotateStriker(match, oddRuns) {
   if (oddRuns) {
-    setMatch({ striker: match.non_striker, non_striker: match.striker });
     return { striker: match.non_striker, non_striker: match.striker };
   }
   return { striker: match.striker, non_striker: match.non_striker };
 }
 
-async function deliverBall(match) {
-  const { overs, ball } = oversOf(match.overs_a);
-  const { runs, wicket, wide, noBall } = outcome();
+function settleMatchPredictions(match, winner, totalRunsA) {
+  const pending = db
+    .prepare("SELECT * FROM predictions WHERE match_id = ? AND settled = 0")
+    .all(DEMO_MATCH_ID);
+  if (!pending.length) return;
 
-  const extraBalls = (wide || noBall) ? 1 : 0;
+  const winnerNorm = String(winner || "").trim().toLowerCase();
+  for (const p of pending) {
+    let pts = 0;
+    const type = String(p.type || "").toLowerCase();
+    const val = String(p.value || "").trim().toLowerCase();
+    if (type === "winner" && val && val === winnerNorm) {
+      pts = 10;
+    } else if (type === "total_runs") {
+      const guessed = parseInt(val, 10);
+      if (!Number.isNaN(guessed)) {
+        const diff = Math.abs(guessed - totalRunsA);
+        if (diff === 0) pts = 10;
+        else if (diff <= 15) pts = 5;
+      }
+    }
+    db.prepare("UPDATE predictions SET settled = 1, points = ? WHERE id = ?").run(pts, p.id);
+    if (pts > 0) {
+      db.prepare(
+        `INSERT INTO leaderboard_points (user_id, points) VALUES (?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET points = points + excluded.points`
+      ).run(p.user_id, pts);
+    }
+  }
+  broadcastLeaderboard();
+}
+
+async function deliverBall(match) {
+  const isFirst = match.current_innings === 1;
+  const curScore = isFirst ? match.score_a : match.score_b;
+  const curWickets = isFirst ? match.wickets_a : match.wickets_b;
+  const curOvers = isFirst ? match.overs_a : match.overs_b;
+  const { overs } = oversOf(curOvers);
+  const { runs, wicket, wide, noBall } = outcome();
+  const isLegal = !wide && !noBall;
+
   const effectiveRuns = runs + (wide || noBall ? 1 : 0);
 
   let commentaryCtx = {
@@ -126,34 +168,34 @@ async function deliverBall(match) {
     return t[Math.floor(Math.random() * t.length)];
   });
 
-  let newScore = match.score_a;
-  let newWickets = match.wickets_a;
+  let newScore = curScore + effectiveRuns;
+  let newWickets = curWickets;
   if (wicket) {
     newWickets += 1;
     commentary = `WICKET! ${match.striker} is out. ${commentary}`;
   }
-  newScore += effectiveRuns;
 
-  const isOdd = effectiveRuns % 2 === 1 && !wide && !noBall;
+  const isOdd = runs % 2 === 1;
   const strike = rotateStriker(match, isOdd);
 
-  let newOvers = nextOversVal(match.overs_a, extraBalls);
+  let newOvers = nextOversVal(curOvers, isLegal);
   let newBowler = match.current_bowler;
   let overChanged = false;
   const { overs: nO, ball: nB } = oversOf(newOvers);
-  if (!wide && !noBall && nB === 1 && nO > overs) {
+  if (isLegal && nB === 0 && nO > overs) {
     overChanged = true;
-    newBowler = pick(AUS_BOWLERS);
-    // rotate strike at end of over
-    setMatch({ striker: strike.non_striker, non_striker: strike.striker });
+    newBowler = pick(isFirst ? AUS_BOWLERS : INDIA_BOWLERS);
   }
 
-  const inningsOver = nO >= 20 && nB === 1;
+  const targetReached = !isFirst && match.target && newScore >= match.target;
+  const inningsOver = nO >= 20 || newWickets >= 10 || targetReached;
+
+  const scoreUpdates = isFirst
+    ? { score_a: newScore, wickets_a: newWickets, overs_a: newOvers }
+    : { score_b: newScore, wickets_b: newWickets, overs_b: newOvers };
 
   setMatch({
-    score_a: newScore,
-    wickets_a: newWickets,
-    overs_a: newOvers,
+    ...scoreUpdates,
     current_bowler: newBowler,
     striker: overChanged ? strike.non_striker : strike.striker,
     non_striker: overChanged ? strike.striker : strike.non_striker,
@@ -169,6 +211,7 @@ async function deliverBall(match) {
     commentary,
   });
 
+  const refreshed = getMatch();
   const payload = {
     match_id: DEMO_MATCH_ID,
     over: nO,
@@ -178,8 +221,8 @@ async function deliverBall(match) {
     wide: wide ? 1 : 0,
     no_ball: noBall ? 1 : 0,
     commentary,
-    striker: strike.striker,
-    non_striker: strike.non_striker,
+    striker: refreshed.striker,
+    non_striker: refreshed.non_striker,
     bowler: newBowler,
     score: newScore,
     wickets: newWickets,
@@ -188,30 +231,31 @@ async function deliverBall(match) {
     created_at: ballRow.created_at,
     innings: match.current_innings,
   };
-  // refresh striker after potential setMatch calls overwrote in-memory
-  const refreshed = getMatch();
-  payload.striker = refreshed.striker;
-  payload.non_striker = refreshed.non_striker;
 
   broadcastBall(DEMO_MATCH_ID, payload);
 
   if (inningsOver) {
-    if (match.current_innings === 1) {
+    if (isFirst) {
+      const s1 = pick(AUS_BATSMEN);
+      const s2 = pick(AUS_BATSMEN.filter((b) => b !== s1));
       setMatch({
         current_innings: 2,
         target: newScore + 1,
         score_b: 0,
         wickets_b: 0,
         overs_b: 0,
-        striker: pick(INDIA_BATSMEN),
-        non_striker: pick(INDIA_BATSMEN.filter((b) => b !== pick(INDIA_BATSMEN))),
-        current_bowler: pick(AUS_BOWLERS),
+        striker: s1,
+        non_striker: s2,
+        current_bowler: pick(INDIA_BOWLERS),
       });
       announce("innings_break", {
         message: `${TEAM_A} ${newScore}/${newWickets}. ${TEAM_B} need ${newScore + 1} to win.`,
       });
     } else {
-      announce("match_over", { message: "Match complete! A new demo match begins shortly." });
+      const winner = newScore >= (match.target || Infinity) ? TEAM_B : newScore === match.score_a ? "tie" : TEAM_A;
+      settleMatchPredictions(match, winner, match.score_a);
+      const resultMsg = winner === "tie" ? "Match tied!" : `${winner} wins!`;
+      announce("match_over", { message: `${resultMsg} A new demo match begins shortly.` });
       resetMatch();
     }
   }
@@ -250,7 +294,7 @@ async function start() {
   if (running) return;
   running = true;
   let match = getMatch();
-  if (!match || match.current_innings > 2 || (match.current_innings === 2 && totalBalls(match.overs_a) >= 120)) {
+  if (!match || match.current_innings > 2 || (match.current_innings === 2 && totalBalls(match.overs_b) >= 120)) {
     resetMatch();
     match = getMatch();
   }

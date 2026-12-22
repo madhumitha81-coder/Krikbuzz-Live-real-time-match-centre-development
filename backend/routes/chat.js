@@ -4,6 +4,7 @@ const express = require("express");
 const { db } = require("../db");
 const { authenticateToken } = require("./auth");
 const { moderateMessage } = require("../llm/client");
+const { broadcastChat } = require("../ws/hub");
 
 const router = express.Router();
 
@@ -37,16 +38,21 @@ router.post("/", authenticateToken, async (req, res) => {
     .prepare("SELECT * FROM chat_messages WHERE id = ?")
     .get(info.lastInsertRowid);
 
+  const payload = {
+    id: row.id,
+    match_id: row.match_id,
+    user_id: row.user_id,
+    username: row.username,
+    message: row.message,
+    created_at: row.created_at,
+    moderated: row.moderated,
+  };
+  if (!moderated) {
+    broadcastChat(match_id, payload);
+  }
+
   return res.status(201).json({
-    message: {
-      id: row.id,
-      match_id: row.match_id,
-      user_id: row.user_id,
-      username: row.username,
-      message: row.message,
-      created_at: row.created_at,
-      moderated: row.moderated,
-    },
+    message: payload,
     moderated,
     reason: moderation.reason,
   });
