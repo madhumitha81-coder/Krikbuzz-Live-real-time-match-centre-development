@@ -1,11 +1,13 @@
 const API_BASE = "";
 const DEMO_MATCH_ID = "demo";
 let token = localStorage.getItem("kb_token") || "";
-let socket = null;
 let refreshTimer = null;
+let chatTimer = null;
 let appBound = false;
 let currentSection = "scoreboard";
 let feedNewCount = 0;
+let lastBallId = null;
+let lastInnings = null;
 
 const el = (id) => document.getElementById(id);
 
@@ -180,13 +182,15 @@ function logout() {
     clearInterval(refreshTimer);
     refreshTimer = null;
   }
-  if (socket) {
-    socket.disconnect();
-    socket = null;
+  if (chatTimer) {
+    clearInterval(chatTimer);
+    chatTimer = null;
   }
   setAuth("");
   setWsStatus("connecting");
   currentSection = "scoreboard";
+  lastBallId = null;
+  lastInnings = null;
   resetFeedBadge();
   document.querySelectorAll(".tbtn").forEach((b) => b.classList.toggle("active", b.dataset.section === "scoreboard"));
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "panel-scoreboard"));
@@ -261,6 +265,7 @@ async function initApp() {
           body: JSON.stringify({ match_id: DEMO_MATCH_ID, message: m }),
         });
         if (res.moderated) toast("Message blocked: " + (res.reason || "moderated"));
+        else appendChat(res.message);
       } catch (err) {
         toast(err.message);
       } finally {
@@ -296,14 +301,7 @@ async function initApp() {
   await loadChat();
   await loadPredictions();
   await loadLeaderboard();
-  connectWS();
-
-  if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(async () => {
-    await loadMatch();
-    if (currentSection === "feed") await loadFeed();
-    if (currentSection === "leaderboard") await loadLeaderboard();
-  }, 4000);
+  startLiveSync();
 }
 
 function bindTabs() {
@@ -417,8 +415,50 @@ async function loadMatch() {
 
     renderLastSix(balls);
     renderStats(m, balls);
+    setWsStatus("online");
+
+    // Detect new deliveries & innings transitions during live polling
+    if (lastInnings !== null && m.current_innings !== lastInnings) {
+      if (m.current_innings === 2) {
+        toast(`Innings break! Target: ${m.target}`, 3500);
+      } else {
+        toast("New demo match underway!", 3000);
+        loadFeed();
+        loadLeaderboard();
+        loadPredictions();
+      }
+    }
+    lastInnings = m.current_innings;
+
+    if (balls.length > 0) {
+      const latest = balls[balls.length - 1];
+      if (lastBallId !== null && latest.id > lastBallId) {
+        const newBalls = balls.filter((b) => b.id > lastBallId);
+        const feedList = el("feed-list");
+        newBalls.forEach((nb) => {
+          if (feedList && !feedList.querySelector(`[data-ball-id="${nb.id}"]`)) {
+            appendBallItem(feedList, nb, true);
+          }
+        });
+        if (latest.wicket) flashEvent("WICKET!", "wicket");
+        else if (latest.runs === 6 && !latest.wide && !latest.no_ball) flashEvent("SIX!", "six");
+        else if (latest.runs === 4 && !latest.wide && !latest.no_ball) flashEvent("FOUR!", "four");
+
+        if (currentSection !== "feed") {
+          feedNewCount += newBalls.length;
+          const btn = document.querySelector('.tbtn[data-section="feed"]');
+          if (btn) btn.textContent = "Feed (" + feedNewCount + ")";
+        }
+      } else if (lastBallId !== null && latest.id < lastBallId) {
+        loadFeed();
+      }
+      lastBallId = latest.id;
+    } else {
+      lastBallId = 0;
+    }
   } catch (e) {
     console.warn("loadMatch", e);
+    setWsStatus("offline");
   }
 }
 
@@ -443,6 +483,7 @@ function appendBallItem(list, b, prepend = true) {
   if (empty) empty.remove();
 
   const div = document.createElement("div");
+  if (b.id) div.dataset.ballId = String(b.id);
   const isBoundary = !b.wicket && (b.runs === 4 || b.runs === 6);
   div.className = "ball-item" + (b.wicket ? " wicket" : isBoundary ? " boundary" : "") + (prepend ? " new" : "");
   const badgeCls = b.wicket ? "wicket" : b.runs === 6 ? "six" : b.runs === 4 ? "four" : "";
@@ -491,71 +532,29 @@ function appendChat(msg) {
   list.scrollTop = list.scrollHeight;
 }
 
-// ---------- WebSocket ----------
-function connectWS() {
-  if (socket) return;
-  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = protocol + "//" + location.host;
-  socket = io(wsUrl, { auth: { token }, transports: ["websocket", "polling"] });
+// ---------- Live Polling (Vercel-compatible) ----------
+function startLiveSync() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  if (chatTimer) clearInterval(chatTimer);
 
-  socket.on("connect", () => {
-    setWsStatus("online");
-    socket.emit("join_match", DEMO_MATCH_ID);
-  });
+  setWsStatus("online");
 
-  socket.on("disconnect", () => {
-    setWsStatus("offline");
-  });
+  refreshTimer = setInterval(async () => {
+    await loadMatch();
+    if (currentSection === "leaderboard") await loadLeaderboard();
+    if (currentSection === "predictions") await loadPredictions();
+  }, 3000);
 
-  socket.on("connect_error", () => {
-    setWsStatus("offline");
-  });
-
-  socket.on("ball", (payload) => {
-    appendBallItem(el("feed-list"), payload, true);
-    loadMatch();
-    if (payload.wicket) flashEvent("WICKET!", "wicket");
-    else if (payload.runs === 6 && !payload.wide && !payload.no_ball) flashEvent("SIX!", "six");
-    else if (payload.runs === 4 && !payload.wide && !payload.no_ball) flashEvent("FOUR!", "four");
-
-    if (currentSection !== "feed") {
-      feedNewCount++;
-      const btn = document.querySelector('.tbtn[data-section="feed"]');
-      if (btn) btn.textContent = "Feed (" + feedNewCount + ")";
+  chatTimer = setInterval(async () => {
+    if (currentSection === "chat") {
+      try {
+        const data = await api("/api/chat?match_id=" + DEMO_MATCH_ID + "&limit=100");
+        (data.messages || []).forEach((m) => appendChat(m));
+      } catch (e) {
+        console.warn("chat poll", e);
+      }
     }
-  });
-
-  socket.on("match_update", () => {
-    loadMatch();
-  });
-
-  socket.on("chat_message", (msg) => {
-    if (msg.moderated) return;
-    appendChat(msg);
-    if (currentSection !== "chat") toast("Chat: " + msg.username);
-  });
-
-  socket.on("innings_break", (p) => {
-    toast(p.message, 4000);
-    loadMatch();
-  });
-
-  socket.on("match_over", (p) => {
-    toast(p.message, 4000);
-    loadMatch();
-    loadLeaderboard();
-    loadPredictions();
-  });
-
-  socket.on("match_reset", (p) => {
-    toast(p.message, 3000);
-    loadMatch();
-    loadFeed();
-  });
-
-  socket.on("leaderboard", () => {
-    loadLeaderboard();
-  });
+  }, 3000);
 }
 
 // ---------- Predictions ----------

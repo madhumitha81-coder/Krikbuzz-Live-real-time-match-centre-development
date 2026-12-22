@@ -3,7 +3,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { db } = require("../db");
+const db = require("../db");
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || "change-me";
@@ -26,17 +26,18 @@ router.post("/register", async (req, res) => {
     if (password.length < 6) {
       return res.status(400).json({ error: "Password must be at least 6 characters" });
     }
-    const existing = db.prepare("SELECT id FROM users WHERE username = ?").get(username);
+    const existing = await db.get("SELECT id FROM users WHERE username = $1", [username]);
     if (existing) {
       return res.status(409).json({ error: "Username already taken" });
     }
     const passwordHash = await bcrypt.hash(password, 10);
-    const info = db
-      .prepare("INSERT INTO users (username, password_hash) VALUES (?, ?)")
-      .run(username, passwordHash);
-    const user = { id: info.lastInsertRowid, username };
+    const created = await db.get(
+      "INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username",
+      [username, passwordHash]
+    );
+    const user = { id: created.id, username: created.username };
     const token = signToken(user);
-    return res.json({ token, user: { id: user.id, username: user.username } });
+    return res.json({ token, user });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Registration failed" });
@@ -49,7 +50,7 @@ router.post("/login", async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({ error: "Username and password are required" });
     }
-    const user = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
+    const user = await db.get("SELECT * FROM users WHERE username = $1", [username]);
     if (!user) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
