@@ -57,7 +57,9 @@ app.use("/api/ask", askRoutes);
 app.use("/api/leaderboard", leaderboardRoutes);
 
 // Serve static client for local development
-const clientDir = path.join(__dirname, "..", "frontend");
+const fs = require("fs");
+const publicDir = path.join(__dirname, "..", "public");
+const clientDir = fs.existsSync(publicDir) ? publicDir : path.join(__dirname, "..", "frontend");
 app.use(express.static(clientDir));
 
 app.get("*", (req, res) => {

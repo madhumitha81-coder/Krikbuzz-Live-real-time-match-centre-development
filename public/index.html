@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Krikbuzz Live — Real-Time Cricket Match Centre</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="screen active">
+    <div class="auth-glow"></div>
+    <div class="card auth-card">
+      <div class="brand-row">
+        <span class="brand-dot"></span>
+        <h1>Krik<span class="brand-accent">buzz</span> <span class="brand-gold">Live</span></h1>
+      </div>
+      <p class="sub">Real-time cricket scoreboard, AI commentary, predictions &amp; fan chat</p>
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="login">Log in</button>
+        <button type="button" class="tab" data-tab="register">Sign up</button>
+      </div>
+      <form id="auth-form" novalidate>
+        <div id="login-fields">
+          <input type="text" id="login-username" placeholder="Username" autocomplete="username" required>
+          <input type="password" id="login-password" placeholder="Password" autocomplete="current-password" required>
+        </div>
+        <div id="register-fields" style="display:none">
+          <input type="text" id="reg-username" placeholder="Choose username (3-30 chars)" autocomplete="username" required>
+          <input type="password" id="reg-password" placeholder="Choose password (6+ chars)" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary" id="auth-btn">Log in</button>
+        <p id="auth-msg" class="msg"></p>
+      </form>
+      <p class="test">Demo tip: Sign up with <code>fan1 / pass123</code> or any username</p>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app" class="screen">
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="header-left">
+          <span class="chip" id="status-chip"><span class="pulse-dot"></span>LIVE</span>
+          <div class="match-meta">
+            <div class="match-title" id="match-title">India vs Australia</div>
+            <div class="ws-status" id="ws-status"><span class="ws-dot" id="ws-dot"></span><span id="ws-label">Connecting...</span></div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="user-pill" id="header-user">fan</span>
+          <button type="button" class="logout-btn" id="logout-btn">Log out</button>
+        </div>
+      </header>
+
+      <section class="scoreboard" id="scoreboard">
+        <div class="event-flash" id="event-flash"></div>
+
+        <div class="score-hero">
+          <div class="score-left">
+            <div class="team-badge-row">
+              <span class="innings-pill" id="innings">Innings 1</span>
+              <span class="batting-team" id="batting-team">IND</span>
+            </div>
+            <div class="big-score" id="big-score">-- / --</div>
+            <div class="score-sub" id="score-sub">-- ov</div>
+          </div>
+          <div class="rate-grid">
+            <div class="rate-box">
+              <span class="rate-label">CRR</span>
+              <span class="rate-val" id="crr">0.00</span>
+            </div>
+            <div class="rate-box" id="rrr-box" style="display:none">
+              <span class="rate-label">RRR</span>
+              <span class="rate-val gold" id="rrr">0.00</span>
+            </div>
+            <div class="rate-box" id="proj-box">
+              <span class="rate-label">PROJ</span>
+              <span class="rate-val" id="proj-score">--</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="target" id="target" style="display:none"></div>
+
+        <div class="last-six-wrap">
+          <span class="last-six-label">Last 6</span>
+          <div class="last-six" id="last-six">
+            <span class="ball-pill empty">-</span>
+          </div>
+        </div>
+
+        <div class="batter-row">
+          <div class="batter active-batter">
+            <div class="role-label">Striker *</div>
+            <div class="name" id="batsman">--</div>
+            <div class="batter-stats"><span id="batsman-runs">At crease</span> <span id="batsman-balls"></span></div>
+          </div>
+          <div class="batter">
+            <div class="role-label">Non-Striker</div>
+            <div class="name" id="nonstriker">--</div>
+            <div class="batter-stats"><span id="nonstriker-runs">Partner</span> <span id="nonstriker-balls"></span></div>
+          </div>
+        </div>
+
+        <div class="bowler-row">
+          <div class="label">Bowler</div>
+          <div class="name" id="bowler">--</div>
+        </div>
+
+        <div class="last-ball" id="last-ball">Waiting for first ball...</div>
+      </section>
+
+      <nav class="tabbar">
+        <button type="button" class="tbtn active" data-section="scoreboard">Stats</button>
+        <button type="button" class="tbtn" data-section="feed">Feed</button>
+        <button type="button" class="tbtn" data-section="predictions">Predict</button>
+        <button type="button" class="tbtn" data-section="chat">Chat</button>
+        <button type="button" class="tbtn" data-section="ask">Ask AI</button>
+        <button type="button" class="tbtn" data-section="leaderboard">Ranks</button>
+      </nav>
+
+      <main class="panels">
+        <!-- Match Stats Panel -->
+        <section id="panel-scoreboard" class="panel active">
+          <div class="panel-head"><h2>Match Center Stats</h2><span class="subtle-tag" id="stats-note">Live telemetry</span></div>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Boundaries (4s)</div>
+              <div class="stat-val" id="stat-fours">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Sixes (6s)</div>
+              <div class="stat-val gold" id="stat-sixes">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Dot Balls</div>
+              <div class="stat-val" id="stat-dots">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Extras (WD/NB)</div>
+              <div class="stat-val" id="stat-extras">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Wickets (Recent)</div>
+              <div class="stat-val red" id="stat-wickets">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Balls Tracked</div>
+              <div class="stat-val" id="stat-balls">0</div>
+            </div>
+          </div>
+
+          <div class="innings-summary" id="innings-summary"></div>
+        </section>
+
+        <!-- Feed Panel -->
+        <section id="panel-feed" class="panel">
+          <div class="panel-head">
+            <h2>Ball-by-Ball Commentary</h2>
+            <button type="button" class="small" id="refresh-feed">Refresh</button>
+          </div>
+          <div class="feed-list" id="feed-list"></div>
+        </section>
+
+        <!-- Predictions Panel -->
+        <section id="panel-predictions" class="panel">
+          <div class="panel-head"><h2>Predictions</h2><span class="subtle-tag">Winner +10 pts · Total +5/+10</span></div>
+          <form id="pred-form" class="pred-form">
+            <select id="pred-type">
+              <option value="winner">Match Winner</option>
+              <option value="top_scorer">Top Scorer</option>
+              <option value="total_runs">Team Total Runs</option>
+            </select>
+            <input type="text" id="pred-value" placeholder="Your prediction" required>
+            <button type="submit" class="btn btn-primary small">Save</button>
+          </form>
+          <div class="quick-chips" id="pred-quick-chips">
+            <button type="button" class="qchip" data-pred-val="India">India</button>
+            <button type="button" class="qchip" data-pred-val="Australia">Australia</button>
+          </div>
+          <div class="panel-head" style="margin-top:16px"><h2>My predictions</h2></div>
+          <div id="my-preds"></div>
+        </section>
+
+        <!-- Chat Panel -->
+        <section id="panel-chat" class="panel chat-panel">
+          <div class="panel-head"><h2>Live Fan Chat</h2><span class="subtle-tag">AI-moderated</span></div>
+          <div class="messages" id="chat-messages"></div>
+          <div class="chat-input">
+            <input type="text" id="chat-text" placeholder="Cheer for your team..." maxlength="500" autocomplete="off">
+            <button type="button" class="btn btn-primary send-btn" id="chat-send">Send</button>
+          </div>
+        </section>
+
+        <!-- Ask AI Panel -->
+        <section id="panel-ask" class="panel">
+          <div class="panel-head"><h2>Ask the Match</h2><span class="subtle-tag">Live context Q&amp;A</span></div>
+          <div class="quick-chips" id="ask-quick-chips">
+            <button type="button" class="qchip" data-ask-q="What is the current score?">Current score?</button>
+            <button type="button" class="qchip" data-ask-q="How many wickets are down?">Wickets down?</button>
+            <button type="button" class="qchip" data-ask-q="Who is batting right now?">Who's batting?</button>
+            <button type="button" class="qchip" data-ask-q="What is the target?">Target?</button>
+          </div>
+          <form id="ask-form" class="ask-form">
+            <input type="text" id="ask-q" placeholder="Ask anything about the live match..." required>
+            <button type="submit" class="btn btn-primary small">Ask</button>
+          </form>
+          <div id="ask-answer" class="answer">Ask a question above or tap a suggestion to get live match insights.</div>
+        </section>
+
+        <!-- Leaderboard Panel -->
+        <section id="panel-leaderboard" class="panel">
+          <div class="panel-head"><h2>Fan Leaderboard</h2><span class="subtle-tag">Top 50</span></div>
+          <ol id="leaderboard-list"></ol>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

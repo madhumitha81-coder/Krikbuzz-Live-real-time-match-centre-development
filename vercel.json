@@ -1,14 +1,1 @@
-{
-  
-  "functions": {
-    "api/index.js": {
-      "includeFiles": "{frontend,backend}/**"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api/index.js"
-    }
-  ]
-}
+{}
