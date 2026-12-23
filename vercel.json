@@ -1,15 +1,14 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "api/index.js",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": ["frontend/**", "backend/**"]
-      }
+  
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{frontend,backend}/**"
     }
-  ],
-  "routes": [
-    { "src": "/(.*)", "dest": "/api/index.js" }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.js"
+    }
   ]
 }
