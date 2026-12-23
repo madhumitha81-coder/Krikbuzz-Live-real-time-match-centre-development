@@ -2,7 +2,7 @@
   "name": "krikbuzz-live",
   "version": "1.0.0",
   "description": "Real-time cricket match centre with live scoreboard, ball-by-ball feed, predictions, fan chat and AI Q&A",
-  "main": "backend/index.js",
+  "main": "index.js",
   "scripts": {
     "start": "node backend/index.js",
     "dev": "node backend/index.js"
@@ -14,8 +14,6 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
-    "socket.io": "^4.7.5",
-    "sql.js": "^1.17.0",
     "uuid": "^9.0.1"
   },
   "engines": {
